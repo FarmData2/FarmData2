@@ -4,7 +4,6 @@ describe('Test the harvest log functions', () => {
   let fieldMap = null;
   let bedMap = null;
   let categoryMap = null;
-  let unitMap = null;
 
   function createHarvestRecords() {
     cy.wrap(
@@ -48,10 +47,6 @@ describe('Test the harvest log functions', () => {
 
     cy.wrap(farmosUtil.getLogCategoryToTermMap()).then((map) => {
       categoryMap = map;
-    });
-
-    cy.wrap(farmosUtil.getUnitIdToTermMap()).then((map) => {
-      unitMap = map;
     });
   });
 
@@ -172,28 +167,38 @@ describe('Test the harvest log functions', () => {
 
   it('Get the harvest units for a crop with no unit conversions', () => {
     cy.wrap(farmosUtil.getHarvestUnits('ARUGULA')).then((harvestUnits) => {
-      expect(harvestUnits).to.have.length(1);
-      expect(unitMap.get(harvestUnits[0].id).attributes.name).to.equal('POUND');
+      expect(harvestUnits.base_harvest_unit).to.equal('POUND');
+      expect(harvestUnits.conversion_units).to.deep.equal([]);
+      expect(harvestUnits.conversions).to.be.instanceOf(Map);
+      expect(harvestUnits.conversions.size).to.equal(0);
     });
   });
 
   it('Get the harvest units for a crop with one unit conversion', () => {
     cy.wrap(farmosUtil.getHarvestUnits('CARROT')).then((harvestUnits) => {
-      expect(harvestUnits).to.have.length(2);
-      expect(unitMap.get(harvestUnits[0].id).attributes.name).to.equal('BUNCH');
-      expect(unitMap.get(harvestUnits[1].id).attributes.name).to.equal('POUND');
-      expect(harvestUnits[1].meta.factor).to.equal(1.75);
+      expect(harvestUnits.base_harvest_unit).to.equal('BUNCH');
+      expect(harvestUnits.conversion_units).to.deep.equal(['POUND']);
+      expect(harvestUnits.conversions).to.be.instanceOf(Map);
+      expect([...harvestUnits.conversions.keys()]).to.deep.equal(
+        harvestUnits.conversion_units
+      );
+      expect(harvestUnits.conversions.get('POUND')).to.be.a('number');
+      expect(harvestUnits.conversions.get('POUND')).to.equal(1.75);
     });
   });
 
   it('Get the harvest units for a crop with multiple unit conversions', () => {
     cy.wrap(farmosUtil.getHarvestUnits('BROCCOLI')).then((harvestUnits) => {
-      expect(harvestUnits).to.have.length(3);
-      expect(unitMap.get(harvestUnits[0].id).attributes.name).to.equal('POUND');
-      expect(unitMap.get(harvestUnits[1].id).attributes.name).to.equal('HEAD');
-      expect(harvestUnits[1].meta.factor).to.equal(1);
-      expect(unitMap.get(harvestUnits[2].id).attributes.name).to.equal('EACH');
-      expect(harvestUnits[2].meta.factor).to.equal(1);
+      expect(harvestUnits.base_harvest_unit).to.equal('POUND');
+      expect(harvestUnits.conversion_units).to.deep.equal(['HEAD', 'EACH']);
+      expect(harvestUnits.conversions).to.be.instanceOf(Map);
+      expect([...harvestUnits.conversions.keys()]).to.deep.equal(
+        harvestUnits.conversion_units
+      );
+      expect(harvestUnits.conversions.get('HEAD')).to.be.a('number');
+      expect(harvestUnits.conversions.get('HEAD')).to.equal(1);
+      expect(harvestUnits.conversions.get('EACH')).to.be.a('number');
+      expect(harvestUnits.conversions.get('EACH')).to.equal(1);
     });
   });
 

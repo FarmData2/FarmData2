@@ -13,6 +13,7 @@ import {
   getLogCategoryObjects,
   getQuantityObjects,
 } from './farmosUtil.utilities.js';
+import { getUnitIdToTermMap } from './farmosUtil.units.js';
 
 /**
  * Create a new harvest log (`log--harvest`) for a harvest.
@@ -45,9 +46,8 @@ export async function createHarvestLog(
   const logName =
     dayjs(harvestDate).format('YYYY-MM-DD') +
     '_ha_' +
-    plantAsset.relationships.plant_type
-      .map((crop) => cropIdToTermMap.get(crop.id).attributes.name)
-      .join('_');
+    cropIdToTermMap.get(plantAsset.relationships.plant_type[0].id).attributes
+      .name;
 
   const harvestLogData = {
     type: 'log--harvest',
@@ -114,25 +114,30 @@ export async function deleteHarvestLog(harvestLogId) {
 /**
  * Get the possible harvest units for a crop.
  *
- * The first element of the returned array is a reference to the crop's
- * default harvest unit (`fd2_harvest_unit`). Each subsequent element is a
- * reference to one of the crop's additional harvest units
- * (`fd2_unit_conversions`) and has its conversion factor in its
- * `meta.factor` property.
- *
- * Each element is a relationship object with the format:
+ * The returned object has the format:
  * ```Javascript
- * { type: 'taxonomy_term--unit',
- *   id: unit_id,
- *   meta: { factor: conversion_factor, ... }
+ * {
+ *   base_harvest_unit: 'unit name',
+ *   conversion_units: ['unit name 1', 'unit name 2', ...],
+ *   conversions: new Map([['unit name 1', factor1], ['unit name 2', factor2], ...]),
  * }
  * ```
- * Use [`getUnitIdToTermMap`]{@link #module_farmosUtil.getUnitIdToTermMap}
- * to get the `taxonomy_term--unit` object for an element.
+ * `base_harvest_unit` is the name of the crop's default harvest unit
+ * (`fd2_harvest_unit`). `conversion_units` contains the names of the crop's
+ * additional harvest units (`fd2_unit_conversions`). `conversions` maps the
+ * name of each additional harvest unit to its conversion factor.
+ *
+ * A conversion factor is the number of the additional harvest unit that is
+ * equal to 1 of the base harvest unit. For example, for `CARROT` the base
+ * harvest unit is `BUNCH` and the factor for `POUND` is `1.75`, so
+ * 1 `BUNCH` = 1.75 `POUND`.
+ *
+ * If the crop has no additional harvest units, `conversion_units` is an
+ * empty array and `conversions` is an empty `Map`.
  *
  * @param {string} cropName the name of the crop.
- * @returns {Array<Object>} an array of references to the harvest units for the crop.
- * @throws {Error} if the crop name is invalid or unable to fetch the crops.
+ * @returns {Object} an object containing the harvest units and conversion factors for the crop.
+ * @throws {Error} if the crop name is invalid or unable to fetch the crops or units.
  *
  * @category Harvest
  */
@@ -145,8 +150,21 @@ export async function getHarvestUnits(cropName) {
     throw new Error('Invalid crop name: ' + cropName);
   }
 
-  return [
-    crop.relationships.fd2_harvest_unit,
-    ...crop.relationships.fd2_unit_conversions,
-  ];
+  const unitIdToTermMap = await getUnitIdToTermMap();
+  const conversionUnits = crop.relationships.fd2_unit_conversions;
+
+  return {
+    base_harvest_unit: unitIdToTermMap.get(
+      crop.relationships.fd2_harvest_unit.id
+    ).attributes.name,
+    conversion_units: conversionUnits.map(
+      (unit) => unitIdToTermMap.get(unit.id).attributes.name
+    ),
+    conversions: new Map(
+      conversionUnits.map((unit) => [
+        unitIdToTermMap.get(unit.id).attributes.name,
+        Number(unit.meta.factor),
+      ])
+    ),
+  };
 }
