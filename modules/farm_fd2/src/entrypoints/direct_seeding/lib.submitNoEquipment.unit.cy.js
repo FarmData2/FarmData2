@@ -65,115 +65,136 @@ describe('Submit w/o equipment using the direct_seeding lib.', () => {
   });
 
   it('Check the asset--plant', () => {
-    expect(results.plantAsset.type).to.equal('asset--plant');
-    expect(results.plantAsset.attributes.name).to.equal(
+    expect(results.plantAssets).to.have.length(1);
+    expect(results.plantAssets[0].type).to.equal('asset--plant');
+    expect(results.plantAssets[0].attributes.name).to.equal(
       form.seedingDate + '_' + form.cropName
     );
-    expect(results.plantAsset.attributes.notes.value).to.equal(form.comment);
-    expect(results.plantAsset.relationships.plant_type[0].id).to.equal(
+    expect(results.plantAssets[0].attributes.notes.value).to.equal(
+      form.comment
+    );
+    expect(results.plantAssets[0].relationships.plant_type[0].id).to.equal(
       cropMap.get(form.cropName).id
     );
-    expect(results.plantAsset.relationships.parent).to.have.length(0);
+    expect(results.plantAssets[0].relationships.parent).to.have.length(0);
   });
 
   it('Check the bed feet quantity--standard', () => {
-    expect(results.bedFeetQuantity.type).to.equal('quantity--standard');
-    expect(results.bedFeetQuantity.attributes.measure).to.equal('length');
-    expect(results.bedFeetQuantity.attributes.value.decimal).to.equal(
+    expect(results.bedFeetQuantities).to.have.length(1);
+    expect(results.bedFeetQuantities[0].type).to.equal('quantity--standard');
+    expect(results.bedFeetQuantities[0].attributes.measure).to.equal('length');
+    expect(results.bedFeetQuantities[0].attributes.value.decimal).to.equal(
       form.bedFeet
     );
-    expect(results.bedFeetQuantity.attributes.label).to.equal('Bed Feet');
-    expect(results.bedFeetQuantity.relationships.units.id).to.equal(
+    expect(results.bedFeetQuantities[0].attributes.label).to.equal('Bed Feet');
+    expect(results.bedFeetQuantities[0].relationships.units.id).to.equal(
       unitMap.get('FEET').id
     );
-    expect(results.bedFeetQuantity.attributes.inventory_adjustment).to.be.null;
-    expect(results.bedFeetQuantity.relationships.inventory_asset).to.be.null;
+    expect(results.bedFeetQuantities[0].attributes.inventory_adjustment).to.be
+      .null;
+    expect(results.bedFeetQuantities[0].relationships.inventory_asset).to.be
+      .null;
   });
 
   it('Check the rows/bed quantity--standard', () => {
-    expect(results.rowsPerBedQuantity.type).to.equal('quantity--standard');
-    expect(results.rowsPerBedQuantity.attributes.measure).to.equal('ratio');
-    expect(results.rowsPerBedQuantity.attributes.value.decimal).to.equal(
+    expect(results.rowsPerBedQuantities).to.have.length(1);
+    expect(results.rowsPerBedQuantities[0].type).to.equal('quantity--standard');
+    expect(results.rowsPerBedQuantities[0].attributes.measure).to.equal(
+      'ratio'
+    );
+    expect(results.rowsPerBedQuantities[0].attributes.value.decimal).to.equal(
       form.rowsPerBed
     );
-    expect(results.rowsPerBedQuantity.attributes.label).to.equal('Rows/Bed');
-    expect(results.rowsPerBedQuantity.relationships.units.id).to.equal(
+    expect(results.rowsPerBedQuantities[0].attributes.label).to.equal(
+      'Rows/Bed'
+    );
+    expect(results.rowsPerBedQuantities[0].relationships.units.id).to.equal(
       unitMap.get('ROWS/BED').id
     );
-    expect(results.rowsPerBedQuantity.attributes.inventory_adjustment).to.be
+    expect(results.rowsPerBedQuantities[0].attributes.inventory_adjustment).to
+      .be.null;
+    expect(results.rowsPerBedQuantities[0].relationships.inventory_asset).to.be
       .null;
-    expect(results.rowsPerBedQuantity.relationships.inventory_asset).to.be.null;
   });
 
   it('Check the row feet quantity--standard', () => {
-    expect(results.rowFeetQuantity.type).to.equal('quantity--standard');
-    expect(results.rowFeetQuantity.attributes.measure).to.equal('length');
-    expect(results.rowFeetQuantity.attributes.label).to.equal('Row Feet');
-    expect(results.rowFeetQuantity.attributes.value.decimal).to.equal(
+    expect(results.rowFeetQuantities).to.have.length(1);
+    expect(results.rowFeetQuantities[0].type).to.equal('quantity--standard');
+    expect(results.rowFeetQuantities[0].attributes.measure).to.equal('length');
+    expect(results.rowFeetQuantities[0].attributes.label).to.equal('Row Feet');
+    expect(results.rowFeetQuantities[0].attributes.value.decimal).to.equal(
       form.bedFeet * form.rowsPerBed
     );
-    expect(results.rowFeetQuantity.relationships.units.id).to.equal(
+    expect(results.rowFeetQuantities[0].relationships.units.id).to.equal(
       unitMap.get('FEET').id
     );
 
-    expect(results.rowFeetQuantity.relationships.inventory_asset.id).to.equal(
-      results.plantAsset.id
-    );
-    expect(results.rowFeetQuantity.attributes.inventory_adjustment).to.equal(
-      'increment'
-    );
+    expect(
+      results.rowFeetQuantities[0].relationships.inventory_asset.id
+    ).to.equal(results.plantAssets[0].id);
+    expect(
+      results.rowFeetQuantities[0].attributes.inventory_adjustment
+    ).to.equal('increment');
   });
 
   it('Check the bed width quantity--standard', () => {
-    expect(results.bedWidthQuantity.type).to.equal('quantity--standard');
-    expect(results.bedWidthQuantity.attributes.measure).to.equal('length');
-    expect(results.bedWidthQuantity.attributes.value.decimal).to.equal(
+    expect(results.bedWidthQuantities).to.have.length(1);
+    expect(results.bedWidthQuantities[0].type).to.equal('quantity--standard');
+    expect(results.bedWidthQuantities[0].attributes.measure).to.equal('length');
+    expect(results.bedWidthQuantities[0].attributes.value.decimal).to.equal(
       form.bedWidth
     );
-    expect(results.bedWidthQuantity.attributes.label).to.equal('Bed Width');
-    expect(results.bedWidthQuantity.relationships.units.id).to.equal(
+    expect(results.bedWidthQuantities[0].attributes.label).to.equal(
+      'Bed Width'
+    );
+    expect(results.bedWidthQuantities[0].relationships.units.id).to.equal(
       unitMap.get('INCHES').id
     );
-    expect(results.bedWidthQuantity.attributes.inventory_adjustment).to.be.null;
-    expect(results.bedWidthQuantity.relationships.inventory_asset).to.be.null;
+    expect(results.bedWidthQuantities[0].attributes.inventory_adjustment).to.be
+      .null;
+    expect(results.bedWidthQuantities[0].relationships.inventory_asset).to.be
+      .null;
   });
 
   it('Check the log--seeding', () => {
-    expect(results.seedingLog.type).to.equal('log--seeding');
-    expect(results.seedingLog.attributes.name).to.equal(
+    expect(results.seedingLogs).to.have.length(1);
+    expect(results.seedingLogs[0].type).to.equal('log--seeding');
+    expect(results.seedingLogs[0].attributes.name).to.equal(
       form.seedingDate + '_ds_' + form.cropName
     );
-    expect(results.seedingLog.attributes.timestamp).to.contain('1950-01-02');
+    expect(results.seedingLogs[0].attributes.timestamp).to.contain(
+      '1950-01-02'
+    );
 
-    expect(results.seedingLog.relationships.location.length).to.equal(1);
-    expect(results.seedingLog.relationships.location[0].id).to.equal(
+    expect(results.seedingLogs[0].relationships.location.length).to.equal(1);
+    expect(results.seedingLogs[0].relationships.location[0].id).to.equal(
       fieldMap.get(form.locationName).id
     );
 
-    expect(results.seedingLog.relationships.category.length).to.equal(2);
-    expect(results.seedingLog.relationships.category[0].id).to.equal(
+    expect(results.seedingLogs[0].relationships.category.length).to.equal(2);
+    expect(results.seedingLogs[0].relationships.category[0].id).to.equal(
       categoryMap.get('seeding').id
     );
-    expect(results.seedingLog.relationships.category[1].id).to.equal(
+    expect(results.seedingLogs[0].relationships.category[1].id).to.equal(
       categoryMap.get('seeding_direct').id
     );
 
-    expect(results.seedingLog.relationships.asset[0].id).to.equal(
-      results.plantAsset.id
+    expect(results.seedingLogs[0].relationships.asset[0].id).to.equal(
+      results.plantAssets[0].id
     );
 
-    expect(results.seedingLog.relationships.quantity.length).to.equal(4);
-    expect(results.seedingLog.relationships.quantity[0].id).to.equal(
-      results.bedFeetQuantity.id
+    expect(results.seedingLogs[0].relationships.quantity.length).to.equal(4);
+    expect(results.seedingLogs[0].relationships.quantity[0].id).to.equal(
+      results.bedFeetQuantities[0].id
     );
-    expect(results.seedingLog.relationships.quantity[1].id).to.equal(
-      results.rowsPerBedQuantity.id
+    expect(results.seedingLogs[0].relationships.quantity[1].id).to.equal(
+      results.rowsPerBedQuantities[0].id
     );
-    expect(results.seedingLog.relationships.quantity[2].id).to.equal(
-      results.rowFeetQuantity.id
+    expect(results.seedingLogs[0].relationships.quantity[2].id).to.equal(
+      results.rowFeetQuantities[0].id
     );
-    expect(results.seedingLog.relationships.quantity[3].id).to.equal(
-      results.bedWidthQuantity.id
+    expect(results.seedingLogs[0].relationships.quantity[3].id).to.equal(
+      results.bedWidthQuantities[0].id
     );
   });
 

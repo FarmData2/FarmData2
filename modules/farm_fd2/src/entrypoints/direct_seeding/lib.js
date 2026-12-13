@@ -1,24 +1,92 @@
 import * as farmosUtil from '@libs/farmosUtil/farmosUtil';
 
 /**
- * Create the farmOS records (asset, quantities and log) to represent
+ * Compute the number of bed feet seeded in each planting.
+ *
+ * @param {number} bedFeet the total number of bed feet from the form.
+ * @param {number} numPlantings the number of plantings (i.e. plant assets) being created.
+ * @returns {number} the number of bed feet in each planting.
+ */
+function getBedFeetPerPlanting(bedFeet, numPlantings) {
+  return bedFeet / numPlantings;
+}
+
+/**
+ * Delete each record in an array, replacing each deleted record with `'undone'`.
+ * Deletion is attempted for every record even if some deletions fail.
+ *
+ * @param {Array<Object|string>} records the records to delete.
+ * @param {Function} deleteFn an async function `(record, index)` that deletes a record.
+ * @throws {Error} if any of the records could not be deleted.
+ */
+async function deleteRecords(records, deleteFn) {
+  let allDeleted = true;
+  for (const [i, record] of records.entries()) {
+    if (record !== 'undone') {
+      try {
+        await deleteFn(record, i);
+        records[i] = 'undone';
+      } catch (error) {
+        allDeleted = false;
+      }
+    }
+  }
+
+  if (!allDeleted) {
+    throw new Error('Unable to delete all records.');
+  }
+}
+
+/**
+ * Create one record for each planting, adding each to the records array as it
+ * is created. If a creation fails, the records already created are deleted
+ * before the error is rethrown.
+ *
+ * @param {number} numPlantings the number of plantings.
+ * @param {Array<Object|string>} records the array to which the new records are added.
+ * @param {Function} createFn an async function `(index)` that creates the record for a planting.
+ * @param {Function} deleteFn an async function `(record, index)` that deletes a record.
+ * @returns {Array<Object>} the records array.
+ * @throws {Error} if unable to create all of the records.
+ */
+async function createRecords(numPlantings, records, createFn, deleteFn) {
+  try {
+    for (let i = 0; i < numPlantings; i++) {
+      records.push(await createFn(i));
+    }
+  } catch (error) {
+    await deleteRecords(records, deleteFn).catch(() => {});
+    throw error;
+  }
+
+  return records;
+}
+
+/**
+ * Create the farmOS records (assets, quantities and logs) to represent
  * a direct seeding.
+ *
+ * One planting is created for each selected bed, or a single planting
+ * if no beds are selected. Each planting consists of a plant asset, its
+ * quantities and a seeding log. The bed feet are divided evenly among the
+ * plantings.
  *
  * @param {Object} formData the form data from the direct seeding form.
  * @returns {Promise} a promise that resolves when the records are successfully created.
- * The returned value is an object containing the asset, quantities and log that
- * were sent to the server.  This object has the following properties:
+ * The returned value is an object containing the assets, quantities and logs that
+ * were sent to the server. The array entries at index `i` belong to the `i`th planting.
+ * This object has the following properties:
  * ```Javascript
  * {
- *   plantAsset: {asset--plant},
- *   bedFeet: {quantity--standard},
- *   rowsPerBed: {quantity--standard},
- *   rowFeet: {quantity--standard},
- *   bedWidth: {quantity--standard},
- *   seedingLog: {log--seeding},
+ *   plantAssets: [ {asset--plant}, ... ],
+ *   bedFeetQuantities: [ {quantity--standard}, ... ],
+ *   rowsPerBedQuantities: [ {quantity--standard}, ... ],
+ *   rowFeetQuantities: [ {quantity--standard}, ... ],
+ *   bedWidthQuantities: [ {quantity--standard}, ... ],
+ *   seedingLogs: [ {log--seeding}, ... ],
  *   equipment: [ {asset--equipment} ],
- *   depth: {quantity--standard},
- *   speed: {quantity--standard},
+ *   depthQuantity: {quantity--standard},
+ *   speedQuantity: {quantity--standard},
  *   activityLog: {log--activity},
  * }
  * ```
@@ -29,125 +97,180 @@ async function submitForm(formData) {
     const ops = [];
     const equipmentAssets = [];
 
-    const plantAsset = {
-      name: 'plantAsset',
+    const plantings = formData.beds.length
+      ? formData.beds.map((bed) => [bed])
+      : [[]];
+    const bedFeetPerPlanting = getBedFeetPerPlanting(
+      formData.bedFeet,
+      plantings.length
+    );
+
+    const plantAssetsArray = [];
+    const bedFeetQuantitiesArray = [];
+    const rowsPerBedQuantitiesArray = [];
+    const rowFeetQuantitiesArray = [];
+    const bedWidthQuantitiesArray = [];
+    const seedingLogsArray = [];
+
+    const deletePlantAsset = async (plantAsset) => {
+      await farmosUtil.deletePlantAsset(plantAsset.id);
+    };
+
+    const deletePlantingQuantity = async (quantity, i) => {
+      if (seedingLogsArray[i] !== 'undone') {
+        await farmosUtil.deleteStandardQuantity(quantity.id);
+      }
+    };
+
+    const deleteSeedingLog = async (seedingLog) => {
+      await farmosUtil.deleteSeedingLog(seedingLog.id);
+    };
+
+    const plantAssets = {
+      name: 'plantAssets',
       do: async () => {
-        return await farmosUtil.createPlantAsset(
-          formData.seedingDate,
-          formData.cropName,
-          formData.comment
+        return await createRecords(
+          plantings.length,
+          plantAssetsArray,
+          async () => {
+            return await farmosUtil.createPlantAsset(
+              formData.seedingDate,
+              formData.cropName,
+              formData.comment
+            );
+          },
+          deletePlantAsset
         );
       },
-      undo: async (results) => {
-        await farmosUtil.deletePlantAsset(results['plantAsset'].id);
+      undo: async () => {
+        await deleteRecords(plantAssetsArray, deletePlantAsset);
       },
     };
-    ops.push(plantAsset);
+    ops.push(plantAssets);
 
-    const bedFeetQuantity = {
-      name: 'bedFeetQuantity',
+    const bedFeetQuantities = {
+      name: 'bedFeetQuantities',
       do: async () => {
-        return await farmosUtil.createStandardQuantity(
-          'length',
-          formData.bedFeet,
-          'Bed Feet',
-          'FEET'
+        return await createRecords(
+          plantings.length,
+          bedFeetQuantitiesArray,
+          async () => {
+            return await farmosUtil.createStandardQuantity(
+              'length',
+              bedFeetPerPlanting,
+              'Bed Feet',
+              'FEET'
+            );
+          },
+          deletePlantingQuantity
         );
       },
-      undo: async (results) => {
-        if (results['seedingLog'] != 'undone') {
-          await farmosUtil.deleteStandardQuantity(
-            results['bedFeetQuantity'].id
-          );
-        }
+      undo: async () => {
+        await deleteRecords(bedFeetQuantitiesArray, deletePlantingQuantity);
       },
     };
-    ops.push(bedFeetQuantity);
+    ops.push(bedFeetQuantities);
 
-    const rowsPerBedQuantity = {
-      name: 'rowsPerBedQuantity',
+    const rowsPerBedQuantities = {
+      name: 'rowsPerBedQuantities',
       do: async () => {
-        return await farmosUtil.createStandardQuantity(
-          'ratio',
-          formData.rowsPerBed,
-          'Rows/Bed',
-          'ROWS/BED'
+        return await createRecords(
+          plantings.length,
+          rowsPerBedQuantitiesArray,
+          async () => {
+            return await farmosUtil.createStandardQuantity(
+              'ratio',
+              formData.rowsPerBed,
+              'Rows/Bed',
+              'ROWS/BED'
+            );
+          },
+          deletePlantingQuantity
         );
       },
-      undo: async (results) => {
-        if (results['seedingLog'] != 'undone') {
-          await farmosUtil.deleteStandardQuantity(
-            results['rowsPerBedQuantity'].id
-          );
-        }
+      undo: async () => {
+        await deleteRecords(rowsPerBedQuantitiesArray, deletePlantingQuantity);
       },
     };
-    ops.push(rowsPerBedQuantity);
+    ops.push(rowsPerBedQuantities);
 
-    const rowFeetQuantity = {
-      name: 'rowFeetQuantity',
-      do: async (results) => {
-        return await farmosUtil.createStandardQuantity(
-          'length',
-          formData.bedFeet * formData.rowsPerBed,
-          'Row Feet',
-          'FEET',
-          results.plantAsset,
-          'increment'
-        );
-      },
-      undo: async (results) => {
-        if (results['seedingLog'] != 'undone') {
-          await farmosUtil.deleteStandardQuantity(
-            results['rowFeetQuantity'].id
-          );
-        }
-      },
-    };
-    ops.push(rowFeetQuantity);
-
-    const bedWidthQuantity = {
-      name: 'bedWidthQuantity',
+    const rowFeetQuantities = {
+      name: 'rowFeetQuantities',
       do: async () => {
-        return await farmosUtil.createStandardQuantity(
-          'length',
-          formData.bedWidth,
-          'Bed Width',
-          'INCHES'
+        return await createRecords(
+          plantings.length,
+          rowFeetQuantitiesArray,
+          async (i) => {
+            return await farmosUtil.createStandardQuantity(
+              'length',
+              bedFeetPerPlanting * formData.rowsPerBed,
+              'Row Feet',
+              'FEET',
+              plantAssetsArray[i],
+              'increment'
+            );
+          },
+          deletePlantingQuantity
         );
       },
-      undo: async (results) => {
-        if (results['seedingLog'] != 'undone') {
-          await farmosUtil.deleteStandardQuantity(
-            results['bedWidthQuantity'].id
-          );
-        }
+      undo: async () => {
+        await deleteRecords(rowFeetQuantitiesArray, deletePlantingQuantity);
       },
     };
-    ops.push(bedWidthQuantity);
+    ops.push(rowFeetQuantities);
 
-    const seedingLog = {
-      name: 'seedingLog',
-      do: async (results) => {
-        return await farmosUtil.createSeedingLog(
-          formData.seedingDate,
-          formData.locationName,
-          formData.beds,
-          ['seeding', 'seeding_direct'],
-          results.plantAsset,
-          [
-            results.bedFeetQuantity,
-            results.rowsPerBedQuantity,
-            results.rowFeetQuantity,
-            results.bedWidthQuantity,
-          ]
+    const bedWidthQuantities = {
+      name: 'bedWidthQuantities',
+      do: async () => {
+        return await createRecords(
+          plantings.length,
+          bedWidthQuantitiesArray,
+          async () => {
+            return await farmosUtil.createStandardQuantity(
+              'length',
+              formData.bedWidth,
+              'Bed Width',
+              'INCHES'
+            );
+          },
+          deletePlantingQuantity
         );
       },
-      undo: async (results) => {
-        await farmosUtil.deleteSeedingLog(results['seedingLog'].id);
+      undo: async () => {
+        await deleteRecords(bedWidthQuantitiesArray, deletePlantingQuantity);
       },
     };
-    ops.push(seedingLog);
+    ops.push(bedWidthQuantities);
+
+    const seedingLogs = {
+      name: 'seedingLogs',
+      do: async () => {
+        return await createRecords(
+          plantings.length,
+          seedingLogsArray,
+          async (i) => {
+            return await farmosUtil.createSeedingLog(
+              formData.seedingDate,
+              formData.locationName,
+              plantings[i],
+              ['seeding', 'seeding_direct'],
+              plantAssetsArray[i],
+              [
+                bedFeetQuantitiesArray[i],
+                rowsPerBedQuantitiesArray[i],
+                rowFeetQuantitiesArray[i],
+                bedWidthQuantitiesArray[i],
+              ]
+            );
+          },
+          deleteSeedingLog
+        );
+      },
+      undo: async () => {
+        await deleteRecords(seedingLogsArray, deleteSeedingLog);
+      },
+    };
+    ops.push(seedingLogs);
 
     if (formData.equipment.length > 0) {
       const depthQuantity = {
@@ -203,11 +326,11 @@ async function submitForm(formData) {
             formData.locationName,
             formData.beds,
             ['tillage', 'seeding_direct'],
-            results.plantAsset,
+            results.plantAssets,
             [
               results.depthQuantity,
               results.speedQuantity,
-              results.bedFeetQuantity,
+              ...results.bedFeetQuantities,
             ],
             equipmentAssets
           );
@@ -242,16 +365,18 @@ async function submitForm(formData) {
       if (error.results[key] && error.results[key] != 'undone') {
         errorMsg +=
           '\n  Result of operation ' + key + ' could not be cleaned up.';
-        if (
-          error.results[key].attributes &&
-          error.results[key].attributes.name
-        ) {
-          errorMsg += '\n   Manually delete log or asset with:';
-          errorMsg += '\n     name: ' + error.results[key].attributes.name;
-          //errorMsg += '\n     uuid: ' + error.results[key].id;
-        } else {
-          errorMsg += '\n   May be safely ignored';
-          //errorMsg += '\n     uuid: ' + error.results[key].id;
+        const records = Array.isArray(error.results[key])
+          ? error.results[key].filter((record) => record !== 'undone')
+          : [error.results[key]];
+        for (const record of records) {
+          if (record.attributes && record.attributes.name) {
+            errorMsg += '\n   Manually delete log or asset with:';
+            errorMsg += '\n     name: ' + record.attributes.name;
+            //errorMsg += '\n     uuid: ' + record.id;
+          } else {
+            errorMsg += '\n   May be safely ignored';
+            //errorMsg += '\n     uuid: ' + record.id;
+          }
         }
       }
     }

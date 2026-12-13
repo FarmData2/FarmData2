@@ -80,22 +80,22 @@ describe('Error when submitting using the direct_seeding lib.', () => {
         .catch((error) => {
           expect(error.message).to.contain('Error creating direct seeding.');
           expect(error.message).to.contain(
-            'Result of operation plantAsset could not be cleaned up.'
+            'Result of operation plantAssets could not be cleaned up.'
           );
           expect(error.message).to.contain(
-            'Result of operation bedFeetQuantity could not be cleaned up.'
+            'Result of operation bedFeetQuantities could not be cleaned up.'
           );
           expect(error.message).to.contain(
-            'Result of operation rowsPerBedQuantity could not be cleaned up.'
+            'Result of operation rowsPerBedQuantities could not be cleaned up.'
           );
           expect(error.message).to.contain(
-            'Result of operation rowFeetQuantity could not be cleaned up.'
+            'Result of operation rowFeetQuantities could not be cleaned up.'
           );
           expect(error.message).to.contain(
-            'Result of operation bedWidthQuantity could not be cleaned up.'
+            'Result of operation bedWidthQuantities could not be cleaned up.'
           );
           expect(error.message).to.contain(
-            'Result of operation seedingLog could not be cleaned up.'
+            'Result of operation seedingLogs could not be cleaned up.'
           );
           expect(error.message).to.contain(
             'Result of operation depthQuantity could not be cleaned up.'
@@ -141,10 +141,10 @@ describe('Error when submitting using the direct_seeding lib.', () => {
           throw new Error('The submission should have failed.');
         })
         .catch((error) => {
-          expect(error.message).not.to.contain('bedWidthQuantity');
-          expect(error.message).not.to.contain('rowFeetQuantity');
-          expect(error.message).not.to.contain('rosPerBedQuantity.');
-          expect(error.message).not.to.contain('rowFeetQuantity');
+          expect(error.message).not.to.contain('bedWidthQuantities');
+          expect(error.message).not.to.contain('rowFeetQuantities');
+          expect(error.message).not.to.contain('rowsPerBedQuantities');
+          expect(error.message).not.to.contain('rowFeetQuantities');
           expect(standardQuantityDeletes).to.equal(4);
           expect(plantAssetDeletes).to.equal(1);
         })
@@ -185,14 +185,128 @@ describe('Error when submitting using the direct_seeding lib.', () => {
           throw new Error('The submission should have failed.');
         })
         .catch((error) => {
-          expect(error.message).not.to.contain('bedWidthQuantity');
-          expect(error.message).not.to.contain('rowFeetQuantity');
-          expect(error.message).not.to.contain('rosPerBedQuantity.');
-          expect(error.message).not.to.contain('rowFeetQuantity');
+          expect(error.message).not.to.contain('bedWidthQuantities');
+          expect(error.message).not.to.contain('rowFeetQuantities');
+          expect(error.message).not.to.contain('rowsPerBedQuantities');
+          expect(error.message).not.to.contain('rowFeetQuantities');
           expect(standardQuantityDeletes).to.equal(2);
           expect(seedingLogDeletes).to.equal(1);
           expect(plantAssetDeletes).to.equal(1);
         })
+    );
+  });
+
+  it('Check error messages when cannot clean up multiple beds', () => {
+    const multiBedForm = {
+      ...form,
+      locationName: 'ALF',
+      beds: ['ALF-1', 'ALF-3'],
+    };
+
+    cy.intercept('POST', '**/api/log/activity', {
+      statusCode: 401,
+    });
+
+    let standardQuantityDeletes = 0;
+    cy.intercept('DELETE', '**/api/quantity/standard/*', (req) => {
+      standardQuantityDeletes++;
+      req.reply({
+        statusCode: 401,
+      });
+    });
+
+    let seedingLogDeletes = 0;
+    cy.intercept('DELETE', '**/api/log/seeding/*', (req) => {
+      seedingLogDeletes++;
+      req.reply({
+        statusCode: 401,
+      });
+    });
+
+    let plantAssetDeletes = 0;
+    cy.intercept('DELETE', '**/api/asset/plant/*', (req) => {
+      plantAssetDeletes++;
+      req.reply({
+        statusCode: 401,
+      });
+    });
+
+    cy.wrap(
+      lib
+        .submitForm(multiBedForm)
+        .then(() => {
+          throw new Error('The submission should have failed.');
+        })
+        .catch((error) => {
+          expect(error.message).to.contain(
+            'Result of operation plantAssets could not be cleaned up.'
+          );
+          expect(error.message).to.contain(
+            'Result of operation seedingLogs could not be cleaned up.'
+          );
+          expect(
+            error.message.split('name: 1950-01-02_BROCCOLI').length - 1
+          ).to.equal(2);
+          expect(
+            error.message.split('name: 1950-01-02_ds_BROCCOLI').length - 1
+          ).to.equal(2);
+
+          expect(standardQuantityDeletes).to.equal(10);
+          expect(seedingLogDeletes).to.equal(2);
+          expect(plantAssetDeletes).to.equal(2);
+        }),
+      { timeout: 10000 }
+    );
+  });
+
+  it('Check records undone when a seeding log fails partway through multiple beds', () => {
+    const multiBedForm = {
+      ...form,
+      locationName: 'ALF',
+      beds: ['ALF-1', 'ALF-3'],
+      equipment: [],
+    };
+
+    let seedingLogPosts = 0;
+    cy.intercept('POST', '**/api/log/seeding', (req) => {
+      seedingLogPosts++;
+      if (seedingLogPosts == 2) {
+        req.reply({
+          statusCode: 401,
+        });
+      }
+    });
+
+    let standardQuantityDeletes = 0;
+    cy.intercept('DELETE', '**/api/quantity/standard/*', () => {
+      standardQuantityDeletes++;
+    });
+
+    let seedingLogDeletes = 0;
+    cy.intercept('DELETE', '**/api/log/seeding/*', () => {
+      seedingLogDeletes++;
+    });
+
+    let plantAssetDeletes = 0;
+    cy.intercept('DELETE', '**/api/asset/plant/*', () => {
+      plantAssetDeletes++;
+    });
+
+    cy.wrap(
+      lib
+        .submitForm(multiBedForm)
+        .then(() => {
+          throw new Error('The submission should have failed.');
+        })
+        .catch((error) => {
+          expect(error.message).to.contain('Error creating direct seeding.');
+          expect(error.message).not.to.contain('could not be cleaned up');
+          expect(seedingLogPosts).to.equal(2);
+          expect(seedingLogDeletes).to.equal(1);
+          expect(standardQuantityDeletes).to.equal(4);
+          expect(plantAssetDeletes).to.equal(2);
+        }),
+      { timeout: 10000 }
     );
   });
 });

@@ -144,19 +144,22 @@ See `modules/farm_fd2/src/entrypoints/tray_seeding/lib.js` for the details of ho
 
 A direct seeding represents the activity and product of planting seeds directly in the ground.
 
+A direct seeding creates one planting for each selected bed, or a single planting if no beds are selected (either because none were selected or because the location has no beds). The bed feet entered are divided evenly among the plantings.
+
 A direct seeding consists of:
 
-- An `asset--plant` representing the seeded plant in the ground.
+- One `asset--plant` for each planting, representing the seeded plant in the ground.
   - Comments associated with the direct seeding are stored in the `asset--plant` asset.
-- A `log--seeding` representing the seeding activity:
+- One `log--seeding` for each planting, representing the seeding activity:
   - the log `category` set to `[seeding, seeding_direct]`
+  - `is_movement` set to true
   - four `quantity--standard` records with the labels:
-    - `Bed Feet`: the number of bed feet that were seeded with units of 'FEET'.
+    - `Bed Feet`: the number of bed feet that were seeded in the planting with units of 'FEET'.
     - `Rows/Bed`: the number of rows in the bed that was seeded with units of `ROWS/BED'
     - `Row Feet`: the number of row feet that were seeded with units of `FEET`. This quantity is an inventory quantity that increments the Row Feet inventory of the plant asset.
     - `Bed/Width`: the width of the bed that was seeded with units `INCHES`
-  - References the `asset--plant` asset in its `relationship.assets` attribute.
-  - References the field/greenhouse and beds (if selected) in its `relationship.location` attribute.
+  - References the planting's `asset--plant` asset in its `relationship.assets` attribute.
+  - References the field/greenhouse and the planting's bed (if selected) in its `relationship.location` attribute.
 - A `log--activity` representing the soil disturbance associated with the direct seeding with:
   - the log `category` set to `[tillage, seeding_direct]`
   - `equipment` relationships for all of the equipment used.
@@ -164,8 +167,8 @@ A direct seeding consists of:
     - `Depth`: the depth of the soil disturbed with units of `INCHES`
     - `Speed`: the rate at which the soil was disturbed with units of `MPH`
     - `Area`: the area of the soil disturbed as a percentage of the location (e.g. 50% of the field) with units of `PERCENT`.
-  - References the `asset--plant` asset in its `relationship.assets` attribute.
-  - References the field or bed in its `relationship.location` attribute.
+  - References all of the `asset--plant` assets in its `relationship.assets` attribute.
+  - References the field/greenhouse and all selected beds in its `relationship.location` attribute.
 
 Logs and assets associated with a direct seeding will be named: `yyyy-mm-dd_ds_cropName`
 
